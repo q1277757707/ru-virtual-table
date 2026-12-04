@@ -7,12 +7,20 @@
 ## 安装
 
 ```bash
-npm install ru-virtual-table antd @virtuoso.dev/data-table
+npm install ru-virtual-table
 ```
 
-`react`、`react-dom`、`antd`、`@virtuoso.dev/data-table` 是 peerDependency，由使用方提供。样式在打包时由 Sass 编译进产物，使用方不用安装 `sass`。
+`react`、`react-dom` 由业务项目自己提供。`antd`、`@virtuoso.dev/data-table` 是 peerDependency，npm 7 及以上会跟着装上；项目里已经有兼容版本时，沿用现有的即可。样式在打包时由 Sass 编译进产物，使用方不用安装 `sass`。
 
-React 19 搭配 antd 5 时，使用方入口需要引入一次 `@ant-design/v5-patch-for-react-19`。
+React 19 搭配 antd 5 时，再装官方补丁，并在入口引入一次：
+
+```bash
+npm install @ant-design/v5-patch-for-react-19
+```
+
+```tsx
+import "@ant-design/v5-patch-for-react-19";
+```
 
 本地还没发到 npm 时，可以在业务项目里装目录：
 
