@@ -25,7 +25,7 @@ import { getPaginationAlign, type TypeVirtualTablePagination } from "./paginatio
 import { useTablePagination } from "./useTablePagination";
 import VirtualTableExpandIcon from "./ExpandIcon";
 import VirtualTableEmpty from "./EmptyPlaceholder";
-import { getColumnWidthPx } from "./scrollSync";
+import { distributeColumnWidths, getColumnWidthPx } from "./scrollSync";
 import ColumnWidthSeed from "./ColumnWidthSeed";
 import {
   collectNestedExpandableKeys,
@@ -349,6 +349,7 @@ const VirtualTable = <T,>({
   const rootRef = useRef<HTMLDivElement>(null);
   const [pingLeft, setPingLeft] = useState(false);
   const [pingRight, setPingRight] = useState(false);
+  const [tableWidth, setTableWidth] = useState(0);
 
   const childrenColumnName = expandable?.childrenColumnName ?? DEFAULT_CHILDREN_COLUMN_NAME;
   const indentSize = expandable?.indentSize ?? DEFAULT_INDENT_SIZE;
@@ -649,35 +650,49 @@ const VirtualTable = <T,>({
     nestedColumnOffset,
   ]);
 
-  const columnNodes = useMemo(
+  const columnWidths = useMemo(
     () =>
-      columnMetas.map((column) => (
-        <Column
-          key={column.columnId}
-          id={column.columnId}
-          accessor={column.accessor}
-          sticky={column.fixed}
-          grow={column.fixed || column.isNestedPad ? 0 : 1}
-        >
-          <ColumnHeader
-            className={column.headerClassName}
-            containerProps={column.headerContainerProps}
-          >
-            {column.headerRenderer}
-          </ColumnHeader>
-          <Cell className={column.cellClassName}>{column.cellRenderer}</Cell>
-        </Column>
-      )),
-    [columnMetas],
+      distributeColumnWidths(
+        columnMetas.map((column) => ({
+          id: column.columnId,
+          width: getColumnWidthPx(column.width),
+          grow: !column.fixed && !column.isNestedPad,
+        })),
+        tableWidth,
+      ),
+    [columnMetas, tableWidth],
   );
 
-  const columnWidths = useMemo(() => {
-    const widths = new Map<string, number>();
-    columnMetas.forEach((column) => {
-      widths.set(column.columnId, getColumnWidthPx(column.width));
-    });
-    return widths;
-  }, [columnMetas]);
+  const columnNodes = useMemo(
+    () =>
+      columnMetas.map((column) => {
+        const widthPx = columnWidths.get(column.columnId) ?? getColumnWidthPx(column.width);
+        return (
+          <Column
+            key={column.columnId}
+            id={column.columnId}
+            accessor={column.accessor}
+            sticky={column.fixed}
+            grow={column.fixed || column.isNestedPad ? 0 : 1}
+          >
+            <ColumnHeader
+              className={column.headerClassName}
+              containerProps={{
+                ...column.headerContainerProps,
+                style: {
+                  ...column.headerContainerProps.style,
+                  ["--ru-vt-col-width" as string]: `${widthPx}px`,
+                },
+              }}
+            >
+              {column.headerRenderer}
+            </ColumnHeader>
+            <Cell className={column.cellClassName}>{column.cellRenderer}</Cell>
+          </Column>
+        );
+      }),
+    [columnMetas, columnWidths],
+  );
 
   const computeRowKey = useCallback(
     ({ data, index }: { data: unknown; index: number }) => {
@@ -720,6 +735,10 @@ const VirtualTable = <T,>({
         if (scroller && resizeObserver) resizeObserver.observe(scroller);
         if (scroller) mutationObserver?.disconnect();
       }
+      const widthTarget =
+        scroller ?? root.querySelector<HTMLElement>(".ru-vt-shell__body");
+      const nextWidth = widthTarget?.clientWidth ?? 0;
+      setTableWidth((prev) => (prev === nextWidth ? prev : nextWidth));
       if (!scroller) {
         setPingLeft((prev) => (prev ? false : prev));
         setPingRight((prev) => (prev ? false : prev));
