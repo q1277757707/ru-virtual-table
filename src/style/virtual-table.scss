@@ -1,0 +1,482 @@
+/* 表格外壳：根节点、滚动表体、loading 包裹 */
+.ru-vt-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  width: 100%;
+}
+
+.ru-vt-shell__body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ru-vt-shell__table {
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--ru-vt-cell-bg);
+  color: var(--ru-vt-color-text);
+  font-size: var(--ru-vt-font-size);
+  /* 可视区域上沿左右圆角，横向滚动时圆角留在两端，不会跟列一起滚走 */
+  border-top-left-radius: var(--ru-vt-header-radius);
+  border-top-right-radius: var(--ru-vt-header-radius);
+}
+
+.ru-vt-shell__spin {
+  flex: 1;
+  height: auto;
+  max-height: 100%;
+  min-height: 0;
+
+  > .ant-spin-container {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+  }
+}
+
+/* 表头单元格、测量面、未 bordered 时的列间短竖线、左右圆角 */
+.ru-vt-header {
+  [data-table-element-role="column-header"] {
+    box-sizing: border-box;
+    /* 表头容器是 flex-end。补出来的列没有标题，内容高度会塌掉，上半截露出空白 */
+    align-self: stretch;
+    display: flex;
+    align-items: stretch;
+    min-height: calc(var(--ru-vt-line-height) * 1em + 2 * var(--ru-vt-cell-padding-y));
+    border: 0;
+    border-bottom: 1px solid var(--ru-vt-border-color);
+    background: var(--ru-vt-header-bg);
+    color: var(--ru-vt-header-color);
+    font-weight: var(--ru-vt-header-font-weight, 600);
+  }
+
+  /* 圆角加在可视区域两端：左冻结/最左、右冻结/最右，避免加到中间列 */
+  [data-table-element-role="sticky-header"] [data-sticky="left"] {
+    border-top-left-radius: var(--ru-vt-header-radius);
+  }
+
+  [data-table-element-role="sticky-header"] [data-sticky="right"] {
+    border-top-right-radius: var(--ru-vt-header-radius);
+  }
+
+  [data-table-element-role="sticky-header"]
+    [data-sticky="left"]
+    > [data-table-element-role="column-header"]:first-child {
+    border-top-left-radius: var(--ru-vt-header-radius);
+  }
+
+  [data-table-element-role="sticky-header"]
+    [data-sticky="right"]
+    > [data-table-element-role="column-header"]:last-child {
+    border-top-right-radius: var(--ru-vt-header-radius);
+  }
+}
+
+.ru-vt-header__measure {
+  box-sizing: border-box;
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 100%;
+  min-width: var(--ru-vt-col-width);
+  width: var(--ru-vt-col-width);
+  padding: var(--ru-vt-cell-padding-y) var(--ru-vt-cell-padding-x);
+  color: var(--ru-vt-header-color);
+  font-weight: var(--ru-vt-header-font-weight, 600);
+  line-height: var(--ru-vt-line-height);
+}
+
+.ru-vt-header__split {
+  &::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: 0;
+    width: 1px;
+    height: 1.6em;
+    pointer-events: none;
+    background: var(--ru-vt-header-split);
+    transform: translateY(-50%);
+  }
+}
+
+.ru-vt-header__align-left {
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.ru-vt-header__align-center {
+  justify-content: center;
+  text-align: center;
+}
+
+.ru-vt-header__align-right {
+  justify-content: flex-end;
+  text-align: right;
+}
+
+/* 表体单元格、行 hover、树形缩进容器 */
+.ru-vt-cell {
+  [data-table-element-role="row"] {
+    /* 横向滚远后，中间网格的 margin-left 很大，被 stretch 时行高会变成 0 */
+    min-height: calc(var(--ru-vt-line-height) * 1em + 2 * var(--ru-vt-cell-padding-y));
+  }
+
+  [data-scrollable="true"] {
+    align-self: flex-start;
+    min-height: calc(var(--ru-vt-line-height) * 1em + 2 * var(--ru-vt-cell-padding-y));
+  }
+
+  [data-table-element-role="cell"] {
+    box-sizing: border-box;
+    min-height: calc(var(--ru-vt-line-height) * 1em + 2 * var(--ru-vt-cell-padding-y));
+    border: 0;
+    border-bottom: 1px solid var(--ru-vt-border-color);
+    background: var(--ru-vt-cell-bg);
+  }
+
+  [data-sticky] {
+    background: var(--ru-vt-cell-bg);
+  }
+
+  [data-sticky] [data-table-element-role="column-header"] {
+    background: var(--ru-vt-header-bg);
+  }
+
+  /* 仅普通数据行；子表表头不参与 hover */
+  [data-index]:not(.ru-vt__nested-header):hover {
+    background: var(--ru-vt-row-hover-bg);
+  }
+
+  [data-index]:not(.ru-vt__nested-header):hover [data-table-element-role="cell"],
+  [data-index]:not(.ru-vt__nested-header):hover [data-sticky] {
+    background: var(--ru-vt-row-hover-bg);
+  }
+
+  /* 合并块只锁子表行；主表同一列仍跟随行 hover */
+  [data-index].ru-vt__nested-row:hover [data-table-element-role="cell"].ru-vt__col-nested-offset,
+  [data-index].ru-vt__nested-header:hover
+    [data-table-element-role="cell"].ru-vt__col-nested-offset {
+    background: var(--ru-vt-nested-offset-bg, var(--ru-vt-cell-bg));
+  }
+}
+
+.ru-vt-cell__body {
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: var(--ru-vt-cell-padding-y) var(--ru-vt-cell-padding-x);
+  color: var(--ru-vt-color-text);
+  line-height: var(--ru-vt-line-height);
+}
+
+/* onCell 属性挂载层，铺满单元格内容区 */
+.ru-vt-cell__attrs {
+  box-sizing: border-box;
+  display: flex;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+}
+
+.ru-vt-cell__ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ru-vt-cell__align-left {
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.ru-vt-cell__align-center {
+  justify-content: center;
+  text-align: center;
+}
+
+.ru-vt-cell__align-right {
+  justify-content: flex-end;
+  text-align: right;
+}
+
+.ru-vt-cell__tree {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+}
+
+.ru-vt-cell__indent {
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.ru-vt-cell__tree-content {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* bordered 满格边框：外表框 + 单元格竖线；上沿圆角与表头圆角对齐 */
+.ru-vt-border {
+  border: 0;
+  border-top: 1px solid var(--ru-vt-border-color);
+  border-left: 1px solid var(--ru-vt-border-color);
+  border-radius: var(--ru-vt-radius);
+  border-top-left-radius: var(--ru-vt-header-radius);
+  border-top-right-radius: var(--ru-vt-header-radius);
+
+  [data-table-element-role="column-header"],
+  [data-table-element-role="cell"] {
+    border-right: 1px solid var(--ru-vt-border-color);
+  }
+}
+
+/* 左右冻结列内侧滚动阴影，对齐 antd ping-left / ping-right */
+.ru-vt-sticky {
+  [data-sticky="left"]::after,
+  [data-sticky="right"]::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 30px;
+    pointer-events: none;
+    transition: box-shadow var(--ru-vt-shadow-duration);
+  }
+
+  [data-sticky="left"]::after {
+    right: 0;
+    transform: translateX(100%);
+  }
+
+  [data-sticky="right"]::before {
+    left: 0;
+    transform: translateX(-100%);
+  }
+
+  &.ru-vt--ping-left [data-sticky="left"]::after {
+    box-shadow: inset 10px 0 8px -8px var(--ru-vt-shadow-color);
+  }
+
+  &.ru-vt--ping-right [data-sticky="right"]::before {
+    box-shadow: inset -10px 0 8px -8px var(--ru-vt-shadow-color);
+  }
+}
+
+/* 展开/收起图标，视觉靠近 antd 5 Table，不使用 ant-table class */
+.ru-vt-expand {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: var(--ru-vt-expand-icon-size);
+  height: var(--ru-vt-expand-icon-size);
+  margin-right: 8px;
+  border-radius: var(--ru-vt-radius);
+  transform: scale(var(--ru-vt-expand-icon-scale));
+}
+
+.ru-vt-expand--spaced {
+  visibility: hidden;
+}
+
+.ru-vt-expand--button {
+  padding: 0;
+  color: inherit;
+  cursor: pointer;
+  background: var(--ru-vt-expand-icon-bg);
+  border: 1px solid var(--ru-vt-border-color);
+
+  &:hover,
+  &:focus-visible {
+    border-color: currentColor;
+  }
+
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    background: currentColor;
+  }
+
+  &::before {
+    top: var(--ru-vt-expand-icon-half);
+    right: var(--ru-vt-expand-icon-offset);
+    left: var(--ru-vt-expand-icon-offset);
+    height: 1px;
+  }
+
+  &::after {
+    top: var(--ru-vt-expand-icon-offset);
+    bottom: var(--ru-vt-expand-icon-offset);
+    left: var(--ru-vt-expand-icon-half);
+    width: 1px;
+  }
+}
+
+.ru-vt-expand--expanded {
+  &::after {
+    transform: rotate(90deg);
+  }
+}
+
+.ru-vt-expand--collapsed {
+  &::after {
+    transform: rotate(0deg);
+  }
+}
+
+/* 套表行：表头色、数据行底色、空列合并 */
+.ru-vt-nested {
+  .ru-vt__nested-header,
+  .ru-vt__nested-header:hover,
+  .ru-vt__nested-header [data-sticky],
+  .ru-vt__nested-header:hover [data-sticky],
+  .ru-vt__nested-header [data-table-element-role="cell"],
+  .ru-vt__nested-header:hover [data-table-element-role="cell"] {
+    background: var(--ru-vt-header-bg);
+    color: var(--ru-vt-header-color);
+    font-weight: var(--ru-vt-header-font-weight, 600);
+  }
+
+  /* 未开 bordered 时，子表表头列间短竖线与主表表头一致；最后一列不加 */
+  .ru-vt__nested-header [data-table-element-role="cell"].ru-vt__col-split {
+    position: relative;
+  }
+
+  .ru-vt__nested-header [data-table-element-role="cell"].ru-vt__col-split::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: 0;
+    width: 1px;
+    height: 1.6em;
+    pointer-events: none;
+    background: var(--ru-vt-header-split);
+    transform: translateY(-50%);
+  }
+
+  .ru-vt__nested-row,
+  .ru-vt__nested-row [data-sticky],
+  .ru-vt__nested-row [data-table-element-role="cell"] {
+    background: var(--ru-vt-cell-bg);
+  }
+
+  /* offset 空出的列合成一块，背景只跟 nestedColumnOffsetBg */
+  .ru-vt__nested-header .ru-vt__col-nested-offset,
+  .ru-vt__nested-header:hover .ru-vt__col-nested-offset,
+  .ru-vt__nested-row .ru-vt__col-nested-offset,
+  .ru-vt__nested-row:hover .ru-vt__col-nested-offset {
+    background: var(--ru-vt-nested-offset-bg, var(--ru-vt-cell-bg));
+    color: var(--ru-vt-color-text);
+    font-weight: 400;
+  }
+
+  .ru-vt__nested-header .ru-vt__col-nested-offset:not(.ru-vt__col-nested-offset-end),
+  .ru-vt__nested-row .ru-vt__col-nested-offset:not(.ru-vt__col-nested-offset-end) {
+    border-right-color: transparent;
+  }
+
+  .ru-vt__nested-header .ru-vt__col-nested-offset:not(.ru-vt__col-nested-offset-end)::after {
+    content: none;
+  }
+
+  /* 同一组子表的空列上下合成一块，只在最后一行留底边 */
+  .ru-vt__nested-header .ru-vt__col-nested-offset,
+  .ru-vt__nested-row:not(.ru-vt__nested-offset-last) .ru-vt__col-nested-offset {
+    border-bottom-color: transparent;
+  }
+}
+
+/* 隔行变色：按行的 data-index 奇偶，而不是 DOM nth-child，避免虚拟滚动错位 */
+.ru-vt-stripe {
+  &.ru-vt--striped .ru-vt__row--odd,
+  &.ru-vt--striped .ru-vt__row--odd [data-sticky],
+  &.ru-vt--striped .ru-vt__row--odd [data-table-element-role="cell"] {
+    background: var(--ru-vt-row-striped-bg);
+  }
+
+  /* 开了 striped 时，行 hover 盖过隔行色；子表表头保持表头色 */
+  &.ru-vt--striped .ru-vt__row--odd:not(.ru-vt__nested-header):hover,
+  &.ru-vt--striped .ru-vt__row--odd:not(.ru-vt__nested-header):hover [data-sticky],
+  &.ru-vt--striped
+    .ru-vt__row--odd:not(.ru-vt__nested-header):hover
+    [data-table-element-role="cell"] {
+    background: var(--ru-vt-row-hover-bg);
+  }
+
+  &.ru-vt--striped .ru-vt__nested-header,
+  &.ru-vt--striped .ru-vt__nested-header [data-sticky],
+  &.ru-vt--striped .ru-vt__nested-header [data-table-element-role="cell"] {
+    background: var(--ru-vt-header-bg);
+  }
+
+  &.ru-vt--striped .ru-vt__nested-header [data-table-element-role="cell"].ru-vt__col-nested-offset,
+  &.ru-vt--striped
+    .ru-vt__nested-header:hover
+    [data-table-element-role="cell"].ru-vt__col-nested-offset,
+  &.ru-vt--striped .ru-vt__nested-row [data-table-element-role="cell"].ru-vt__col-nested-offset,
+  &.ru-vt--striped
+    .ru-vt__nested-row:hover
+    [data-table-element-role="cell"].ru-vt__col-nested-offset {
+    background: var(--ru-vt-nested-offset-bg, var(--ru-vt-cell-bg));
+  }
+}
+
+/* 分页器条：表头上方或表体下方，对齐左右中。整行铺满表宽并统一背景，避免左右空白、分页器背后和表体透色不一致。 */
+.ru-vt-pagination {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  width: 100%;
+  box-sizing: border-box;
+  background: #ffffff;
+
+  .ant-pagination {
+    background: transparent;
+  }
+}
+
+.ru-vt-pagination--top {
+  padding: 12px var(--ru-vt-cell-padding-x);
+  border-bottom: 1px solid var(--ru-vt-border-color);
+}
+
+.ru-vt-pagination--bottom {
+  padding: 12px var(--ru-vt-cell-padding-x);
+  border-top: 1px solid var(--ru-vt-border-color);
+}
+
+.ru-vt-pagination__slot {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+}
+
+.ru-vt-pagination--left {
+  justify-content: flex-start;
+}
+
+.ru-vt-pagination--center {
+  justify-content: center;
+}
+
+.ru-vt-pagination--right {
+  justify-content: flex-end;
+}

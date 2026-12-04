@@ -1,0 +1,56 @@
+{
+  "name": "ru-virtual-table",
+  "version": "0.1.0",
+  "description": "基于 antd 与 @virtuoso.dev/data-table 的虚拟表格",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": [
+    "./dist/index.js",
+    "./dist/index.cjs"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "dev": "vite --config example/vite.config.ts",
+    "dev:lib": "tsup --watch",
+    "lint": "tsc --noEmit",
+    "prepublishOnly": "npm run build"
+  },
+  "peerDependencies": {
+    "@virtuoso.dev/data-table": "^0.6.5",
+    "antd": "^5.25.0",
+    "react": ">=18",
+    "react-dom": ">=18"
+  },
+  "dependencies": {
+    "classnames": "^2.5.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.5",
+    "@types/react-dom": "^19.1.5",
+    "@virtuoso.dev/data-table": "^0.6.5",
+    "@vitejs/plugin-react": "^6.3.1",
+    "antd": "^5.25.4",
+    "esbuild-sass-plugin": "^3.7.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "sass": "^1.108.2",
+    "tsup": "^8.5.0",
+    "typescript": "^5.6.3",
+    "vite": "^8.4.1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
