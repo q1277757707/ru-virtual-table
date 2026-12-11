@@ -32,6 +32,7 @@ export const virtualTableStyles = {
     treeContent: "ru-vt-cell__tree-content",
   },
   border: {
+    frame: "ru-vt-border-frame",
     table: "ru-vt-border",
   },
   stickyShadow: {
