@@ -4,6 +4,8 @@ import { Pagination, Spin } from "antd";
 import {
   Cell,
   Column,
+  ColumnGroup,
+  ColumnGroupHeader,
   ColumnHeader,
   localModel,
   VirtuosoDataTable,
@@ -12,6 +14,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -86,6 +89,10 @@ export type TypeVirtualTableColumn<T = unknown> = {
   onCell?: (record: T, rowIndex: number) => TypeVirtualTableCellAttrs | undefined;
   /** 对齐 antd columns.onHeaderCell，返回值会安全透传到表头单元格 */
   onHeaderCell?: (column: TypeVirtualTableColumn<T>) => TypeVirtualTableCellAttrs | undefined;
+  /** 父级分组。有 children 时这一列只做分组表头，数据列写在 children 里 */
+  children?: TypeVirtualTableColumn<T>[];
+  /** 分组表头的 className，仅 children 存在时生效 */
+  headerClassName?: string;
 };
 
 export type TypeVirtualTableExpandable<T = unknown> = {
@@ -120,7 +127,7 @@ export type TypeVirtualTableProps<T = unknown> = {
   dataSource?: T[];
   rowKey?: TypeVirtualTableRowKey<T>;
   loading?: boolean;
-  /** 与 antd Table 一致：默认 false，仅横向分割线；true 时出现外框和单元格竖向边框 */
+  /** 默认 false：保留最外层边框，只有行分割线。true 时再加单元格竖向边框 */
   bordered?: boolean;
   /** 隔行变色，默认 false；虚拟列表按行 index 奇偶上色，避免滚动后斑马纹错位 */
   striped?: boolean;
@@ -177,6 +184,11 @@ const ALIGN_STYLE: Record<TypeVirtualTableAlign, "alignLeft" | "alignCenter" | "
   center: "alignCenter",
   right: "alignRight",
 };
+
+const flattenColumns = <T,>(columns: TypeVirtualTableColumn<T>[]): TypeVirtualTableColumn<T>[] =>
+  columns.flatMap((column) =>
+    column.children?.length ? flattenColumns(column.children) : [column],
+  );
 
 const getColumnId = <T,>(column: TypeVirtualTableColumn<T>, index: number): string => {
   if (column.key) return column.key;
@@ -565,7 +577,8 @@ const VirtualTable = <T,>({
   };
 
   const columnMetas = useMemo<TypeColumnMeta<T>[]>(() => {
-    const sourceColumns = columns
+    const flatColumns = flattenColumns(columns);
+    const sourceColumns = flatColumns
       .map((column, index) => ({ column, index }))
       .filter(({ column }) => !column.hidden);
     const padCount = enableNested
@@ -580,7 +593,7 @@ const VirtualTable = <T,>({
           key: `ru-vt-nested-pad-${visibleIndex}`,
           width: nestedColumn?.width ?? DEFAULT_COLUMN_WIDTH,
         },
-        index: columns.length + padIndex,
+        index: flatColumns.length + padIndex,
       });
     }
     return visibleColumns.map(({ column, index }, visibleIndex) => {
@@ -663,36 +676,96 @@ const VirtualTable = <T,>({
     [columnMetas, tableWidth],
   );
 
-  const columnNodes = useMemo(
-    () =>
-      columnMetas.map((column) => {
-        const widthPx = columnWidths.get(column.columnId) ?? getColumnWidthPx(column.width);
+  const columnNodes = useMemo(() => {
+    const metaById = new Map(columnMetas.map((column) => [column.columnId, column]));
+    let flatIndex = 0;
+
+    const renderDataColumn = (column: TypeVirtualTableColumn<T>) => {
+      const columnId = getColumnId(column, flatIndex);
+      flatIndex += 1;
+      const meta = metaById.get(columnId);
+      if (!meta) return null;
+      const widthPx = columnWidths.get(meta.columnId) ?? getColumnWidthPx(meta.width);
+      return (
+        <Column
+          key={meta.columnId}
+          id={meta.columnId}
+          accessor={meta.accessor}
+          sticky={meta.fixed}
+          grow={meta.fixed || meta.isNestedPad ? 0 : 1}
+        >
+          <ColumnHeader
+            className={meta.headerClassName}
+            containerProps={{
+              ...meta.headerContainerProps,
+              style: {
+                ...meta.headerContainerProps.style,
+                ["--ru-vt-col-width" as string]: `${widthPx}px`,
+              },
+            }}
+          >
+            {meta.headerRenderer}
+          </ColumnHeader>
+          <Cell className={meta.cellClassName}>{meta.cellRenderer}</Cell>
+        </Column>
+      );
+    };
+
+    const renderColumn = (column: TypeVirtualTableColumn<T>, index: number): ReactNode => {
+      if (column.children?.length) {
+        const groupId = column.key ?? `group-${index}`;
+        const leaves = flattenColumns(column.children);
+        const fixedSides = leaves.map((leaf) => leaf.fixed);
+        const groupSticky =
+          fixedSides.length > 0 && fixedSides.every((side) => side && side === fixedSides[0])
+            ? fixedSides[0]
+            : undefined;
+        return (
+          <ColumnGroup key={groupId} sticky={groupSticky}>
+            <ColumnGroupHeader className={column.headerClassName}>
+              {() => column.title ?? "\u00a0"}
+            </ColumnGroupHeader>
+            {column.children.map((child, childIndex) => renderColumn(child, childIndex))}
+          </ColumnGroup>
+        );
+      }
+      return renderDataColumn(column);
+    };
+
+    const nodes = columns.map((column, index) => renderColumn(column, index));
+    const pads = columnMetas
+      .filter((column) => column.isNestedPad)
+      .map((meta) => {
+        const widthPx = columnWidths.get(meta.columnId) ?? getColumnWidthPx(meta.width);
         return (
           <Column
-            key={column.columnId}
-            id={column.columnId}
-            accessor={column.accessor}
-            sticky={column.fixed}
-            grow={column.fixed || column.isNestedPad ? 0 : 1}
+            key={meta.columnId}
+            id={meta.columnId}
+            accessor={meta.accessor}
+            sticky={meta.fixed}
+            grow={0}
           >
             <ColumnHeader
-              className={column.headerClassName}
+              className={meta.headerClassName}
               containerProps={{
-                ...column.headerContainerProps,
+                ...meta.headerContainerProps,
                 style: {
-                  ...column.headerContainerProps.style,
+                  ...meta.headerContainerProps.style,
                   ["--ru-vt-col-width" as string]: `${widthPx}px`,
                 },
               }}
             >
-              {column.headerRenderer}
+              {meta.headerRenderer}
             </ColumnHeader>
-            <Cell className={column.cellClassName}>{column.cellRenderer}</Cell>
+            <Cell className={meta.cellClassName}>{meta.cellRenderer}</Cell>
           </Column>
         );
-      }),
-    [columnMetas, columnWidths],
-  );
+      });
+    return [...nodes, ...pads];
+  }, [columnMetas, columnWidths, columns]);
+
+  const hasFixLeft = columnMetas.some((column) => column.fixed === "left");
+  const hasFixRight = columnMetas.some((column) => column.fixed === "right");
 
   const computeRowKey = useCallback(
     ({ data, index }: { data: unknown; index: number }) => {
@@ -716,7 +789,7 @@ const VirtualTable = <T,>({
     [emptyText, getItem],
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root) return;
 
@@ -744,10 +817,19 @@ const VirtualTable = <T,>({
         setPingRight((prev) => (prev ? false : prev));
         return;
       }
-      const { scrollLeft, clientWidth, scrollWidth } = scroller;
-      const maxScroll = Math.max(0, scrollWidth - clientWidth);
-      const nextLeft = scrollLeft > SCROLL_EDGE_EPSILON;
-      const nextRight = maxScroll - scrollLeft > SCROLL_EDGE_EPSILON;
+      const { scrollLeft, scrollWidth } = scroller;
+      // 用户拖的是覆盖在表格上的滚动条。它的可滚距离比内容区短，内容区的 scrollLeft 到不了自己的尽头
+      const horizontalOverlay = [
+        ...(scroller.parentElement?.querySelectorAll<HTMLElement>(
+          ':scope > [data-testid="virtuoso-scrollbar-overlay"]',
+        ) ?? []),
+      ].find((overlay) => overlay.scrollWidth - overlay.clientWidth > SCROLL_EDGE_EPSILON);
+      const edgeScrollLeft = horizontalOverlay ? horizontalOverlay.scrollLeft : scrollLeft;
+      const edgeMaxScroll = horizontalOverlay
+        ? Math.max(0, horizontalOverlay.scrollWidth - horizontalOverlay.clientWidth)
+        : Math.max(0, scrollWidth - scroller.clientWidth);
+      const nextLeft = edgeScrollLeft > SCROLL_EDGE_EPSILON;
+      const nextRight = edgeMaxScroll - edgeScrollLeft > SCROLL_EDGE_EPSILON;
       setPingLeft((prev) => (prev === nextLeft ? prev : nextLeft));
       setPingRight((prev) => (prev === nextRight ? prev : nextRight));
     };
@@ -756,7 +838,13 @@ const VirtualTable = <T,>({
     mutationObserver = new MutationObserver(updatePing);
 
     const onScroll = (event: Event) => {
-      if (event.target !== scroller) return;
+      const target = event.target;
+      if (
+        target !== scroller &&
+        !(target instanceof HTMLElement && target.dataset.testid === "virtuoso-scrollbar-overlay")
+      ) {
+        return;
+      }
       updatePing();
     };
 
@@ -785,6 +873,8 @@ const VirtualTable = <T,>({
         striped && "ru-vt--striped",
         pingLeft && "ru-vt--ping-left",
         pingRight && "ru-vt--ping-right",
+        hasFixLeft && "ru-vt--fix-left",
+        hasFixRight && "ru-vt--fix-right",
         className,
       )}
       style={
@@ -795,7 +885,7 @@ const VirtualTable = <T,>({
     >
       {renderPagination("top")}
       <Spin spinning={loading} wrapperClassName={styles.shell.spin}>
-        <div className={styles.shell.body}>
+        <div className={styles.cx(styles.shell.body, "ru-vt__viewport")}>
           <VirtuosoDataTable<T | TypeNestedTableRow, TypeVirtualTableRowContext<T>>
             model={model}
             context={tableContext}
@@ -809,6 +899,7 @@ const VirtualTable = <T,>({
               styles.header.table,
               styles.cell.table,
               styles.expandedRow.table,
+              !bordered && styles.border.frame,
               bordered && styles.border.table,
             )}
             style={TABLE_HEIGHT_STYLE}

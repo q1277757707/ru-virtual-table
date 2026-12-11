@@ -15,14 +15,39 @@ import {
   type DemoRow,
 } from "./data";
 
-type DemoMode = "flat" | "tree" | "nested";
+type DemoMode = "group" | "flat" | "tree" | "nested";
 
 const MODE_HINT: Record<DemoMode, string> = {
+  group:
+    "分组表头：订单、金额是父级表头，下面各有子列。订单两列和备注列冻结。列总宽超出表格时出现横向滚动。",
   flat: "平铺 10 万行：用来看纵向虚拟滚动。列数较少，方便同时看横向滚动和冻结列。",
   tree: "树形数据：父级带 children。用全部展开 / 全部收起检查缩进和展开图标。",
   nested:
     "展开套表：40 条订单、主表 500 列、子表 1000 列。子表从第 2 列开始排，前面空出的列合并成一块。子表比主表多出的列，表格会自动补到主表后面。主表行这些列是空的。横向滚动只有主表一条。",
 };
+
+const groupColumns = (hideFirst: boolean): TypeVirtualTableColumn<DemoRow>[] => [
+  {
+    title: "订单",
+    key: "group-order",
+    children: [
+      { title: "单号", dataIndex: "c1", key: "c1", width: 180, fixed: "left", hidden: hideFirst },
+      { title: "客户", dataIndex: "c2", key: "c2", width: 200, fixed: "left" },
+    ],
+  },
+  {
+    title: "金额",
+    key: "group-money",
+    children: [
+      { title: "单价", dataIndex: "c3", key: "c3", width: 160, align: "right" },
+      { title: "数量", dataIndex: "c4", key: "c4", width: 160, align: "right" },
+      { title: "合计", dataIndex: "c5", key: "c5", width: 180, align: "right" },
+    ],
+  },
+  { title: "状态", dataIndex: "c6", key: "c6", width: 160 },
+  { title: "仓库", dataIndex: "c7", key: "c7", width: 200 },
+  { title: "备注", dataIndex: "c8", key: "c8", width: 240, fixed: "right" },
+];
 
 const makeColumns = (
   count: number,
@@ -49,7 +74,7 @@ const nestedColumns: TypeVirtualTableNestedColumn[] = Array.from(
 );
 
 const App = () => {
-  const [mode, setMode] = useState<DemoMode>("nested");
+  const [mode, setMode] = useState<DemoMode>("group");
   const [expandedKeys, setExpandedKeys] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [empty, setEmpty] = useState(false);
@@ -59,15 +84,22 @@ const App = () => {
   const [hideCol1, setHideCol1] = useState(false);
 
   const columns = useMemo(() => {
+    if (mode === "group") return groupColumns(hideCol1);
     if (mode === "flat") return makeColumns(flatColumnCount, hideCol1, true);
     if (mode === "tree") return makeColumns(8, hideCol1, true);
     return makeColumns(nestedMainColumnCount, hideCol1, true);
   }, [hideCol1, mode]);
 
-  const dataSource = empty ? [] : mode === "flat" ? getFlatRows() : mode === "tree" ? treeRows : nestedRows;
+  const dataSource = empty
+    ? []
+    : mode === "tree"
+      ? treeRows
+      : mode === "nested"
+        ? nestedRows
+        : getFlatRows();
 
   const expandable = useMemo(() => {
-    if (mode === "flat") return undefined;
+    if (mode === "flat" || mode === "group") return undefined;
     const onExpandedRowsChange = (keys: readonly (string | number)[]) =>
       setExpandedKeys(keys.map(String));
     if (mode === "tree") {
@@ -93,6 +125,9 @@ const App = () => {
       <Alert type="info" showIcon={false} message={MODE_HINT[mode]} />
       <div className="demo-toolbar">
         <Space wrap size={8}>
+          <Button type={mode === "group" ? "primary" : "default"} onClick={() => switchMode("group")}>
+            分组表头
+          </Button>
           <Button type={mode === "flat" ? "primary" : "default"} onClick={() => switchMode("flat")}>
             平铺 10 万行
           </Button>
